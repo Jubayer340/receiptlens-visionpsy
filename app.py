@@ -41,7 +41,7 @@ def analyse(image_path, kind, question=None):
         raw = ENGINE.ask(image_path, prompt)
         source = "model"
         data, err = parse_json_answer(raw) if kind != "ask" else (None, None)
-        if kind != "ask" and err:
+        if kind != "ask" and data is None and err:
             return {"source": source, "raw": raw, "data": None, "error": err,
                     "seconds": round(time.time() - t0, 2)}
     result = {"source": source, "raw": raw, "data": data, "error": None,

@@ -1,0 +1,72 @@
+{
+  "model": "qvac/VisionPsy2-490M",
+  "dtype": "float32",
+  "prompts": {
+    "receipt": "Read this receipt and fill this JSON exactly, null if unreadable, do not guess digits: {\"store\": \"\", \"date\": \"\", \"items\": [{\"name\": \"\", \"price\": 0}], \"total\": 0, \"currency\": \"\", \"unclear\": []}",
+    "label": "Read this label and fill this JSON exactly, null if unreadable, do not guess: {\"product\": \"\", \"strength\": \"\", \"dosage\": \"\", \"maximum\": \"\", \"expiry\": \"\", \"warnings\": [], \"unclear\": []}"
+  },
+  "cases": [
+    {
+      "image": "samples/receipt_clear.png",
+      "kind": "receipt",
+      "raw_answer": "{\"store\": \"Rahim General Store\", \"date\": \"12 Jan 2027\", \"items\": [{\"name\": \"Rice 5kg\", \"price\": 420}, {\"name\": \"Soybean oil 1L\", \"price\": 185}, {\"name\": \"Eggs 12 pcs\", \"price\": 150}, {\"name\": \"Milk 1L\", \"price\": 90}, {\"name\": \"Sugar 1kg\", \"price\": 115\"}], \"total\": 0, \"currency\": \"BDT\", \"unclear\": []}",
+      "parsed": null,
+      "parse_error": "invalid JSON: Expecting ',' delimiter: line 1 column 252 (char 251)",
+      "seconds": 186.8
+    },
+    {
+      "image": "samples/medicine_label.png",
+      "kind": "label",
+      "raw_answer": "{\"product\": \"ParaCare 500 mg\", \"strength\": \"Paracetamol\", \"dosage\": \"1 tablet every 6 hours\", \"maximum\": \"8 tablets in 24 hours\", \"expiry\": \"08 / 2028\", \"warnings\": [], \"unclear\": []}",
+      "parsed": {
+        "product": "ParaCare 500 mg",
+        "strength": "Paracetamol",
+        "dosage": "1 tablet every 6 hours",
+        "maximum": "8 tablets in 24 hours",
+        "expiry": "08 / 2028",
+        "warnings": [],
+        "unclear": []
+      },
+      "parse_error": null,
+      "seconds": 105.0
+    },
+    {
+      "image": "samples/receipt_blurry.png",
+      "kind": "receipt",
+      "raw_answer": "{\"store\": \"City Pharmacy\", \"date\": \"\", \"items\": [{\"name\": \"Vitamin C\", \"price\": 0}, {\"name\": \"Hand soap\", \"price\": 0}, {\"name\": \"Toothpaste\", \"price\": 0}, {\"name\": \"Bandage\", \"price\": 0}], \"total\": 0, \"currency\": \"\", \"unclear\": []}",
+      "parsed": {
+        "store": "City Pharmacy",
+        "date": "",
+        "items": [
+          {
+            "name": "Vitamin C",
+            "price": 0
+          },
+          {
+            "name": "Hand soap",
+            "price": 0
+          },
+          {
+            "name": "Toothpaste",
+            "price": 0
+          },
+          {
+            "name": "Bandage",
+            "price": 0
+          }
+        ],
+        "total": 0,
+        "currency": "",
+        "unclear": []
+      },
+      "parse_error": null,
+      "seconds": 125.0,
+      "math_check": {
+        "status": "match",
+        "detail": "items add up to 0",
+        "items_sum": 0.0,
+        "total": 0.0
+      }
+    }
+  ]
+}

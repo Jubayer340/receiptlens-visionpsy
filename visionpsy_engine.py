@@ -15,23 +15,25 @@ import re
 
 MODEL_ID = os.environ.get("VISIONPSY_MODEL", "qvac/VisionPsy2-850M")
 
+# Short prompts work better with this small model: a long key list made
+# VisionPsy2-490M echo the schema and break the JSON (see RESULTS.md).
 PROMPTS = {
+    # A fill-in skeleton: without it the 490M model listed values but
+    # broke the JSON structure (see RESULTS.md prototype run).
     "receipt": (
-        "Read this receipt photo. Reply with JSON only, keys: store, date, "
-        "items (list of {name, price}), total, currency, unclear (list of "
-        "anything you cannot read confidently). Use null for values you "
-        "cannot read. Do not guess digits."
+        'Read this receipt and fill this JSON exactly, null if unreadable, '
+        'do not guess digits: {"store": "", "date": "", "items": '
+        '[{"name": "", "price": 0}], "total": 0, "currency": "", '
+        '"unclear": []}'
     ),
     "label": (
-        "Read this product or medicine label. Reply with JSON only, keys: "
-        "product, strength, dosage, maximum, expiry, warnings (list), "
-        "unclear (list of anything you cannot read confidently). Use null "
-        "for values you cannot read. Do not guess."
+        'Read this label and fill this JSON exactly, null if unreadable, '
+        'do not guess: {"product": "", "strength": "", "dosage": "", '
+        '"maximum": "", "expiry": "", "warnings": [], "unclear": []}'
     ),
     "sign": (
-        "Read this sign or notice. Reply with JSON only, keys: title, "
-        "lines (list of the text lines), action_needed, unclear (list of "
-        "anything you cannot read confidently). Use null when unsure."
+        'Read this sign and fill this JSON exactly, null when unsure: '
+        '{"title": "", "lines": [], "action_needed": "", "unclear": []}'
     ),
     "ask": "Answer the question about this image in one or two short sentences. If you cannot tell from the image, say so plainly.",
 }
@@ -60,8 +62,12 @@ class VisionPsyEngine:
         from transformers import AutoModelForImageTextToText, AutoProcessor
 
         self._processor = AutoProcessor.from_pretrained(self.model_id)
+        dtype = {"bfloat16": torch.bfloat16, "float32": torch.float32,
+                 "float16": torch.float16}.get(
+                     os.environ.get("VISIONPSY_DTYPE", "bfloat16"),
+                     torch.bfloat16)
         self._model = AutoModelForImageTextToText.from_pretrained(
-            self.model_id, dtype=torch.bfloat16, device_map="auto"
+            self.model_id, dtype=dtype, device_map="auto"
         )
 
     def ask(self, image_path, question, max_new_tokens=320):
@@ -77,9 +83,14 @@ class VisionPsyEngine:
                 {"type": "text", "text": question},
             ],
         }]
-        inputs = self._processor.apply_chat_template(
-            messages, add_generation_prompt=True, tokenize=True,
-            return_dict=True, return_tensors="pt", enable_thinking=False,
+        # Render the chat template to text first so enable_thinking=False
+        # reaches the template (passing it with tokenize=True is ignored
+        # by some processor versions), then tokenize text + image.
+        prompt = self._processor.apply_chat_template(
+            messages, add_generation_prompt=True, enable_thinking=False,
+        )
+        inputs = self._processor(
+            text=[prompt], images=[image], return_tensors="pt",
         ).to(self._model.device)
         output = self._model.generate(
             **inputs, max_new_tokens=max_new_tokens, do_sample=False
@@ -101,6 +112,13 @@ def parse_json_answer(raw):
         return None, "no JSON object in answer"
     try:
         return json.loads(text[start:end + 1]), None
+    except json.JSONDecodeError:
+        pass
+    # One repair pass for the small model's common slip: a stray quote
+    # after a number, e.g. {"price": 115"}]  (seen in RESULTS.md run).
+    repaired = re.sub(r'(\d)"(?=[}\]])', r"\1", text[start:end + 1])
+    try:
+        return json.loads(repaired), "repaired stray quote after number"
     except json.JSONDecodeError as exc:
         return None, f"invalid JSON: {exc}"
 
@@ -127,6 +145,12 @@ def check_receipt_math(data):
     if total is None or not prices:
         return {"status": "unknown", "detail": "total or item prices missing",
                 "items_sum": sum(prices) if prices else None, "total": total}
+    # The model writes 0 for prices it cannot read (blurry sample). Zero
+    # is not a real price: never let 0 == 0 pass as a matching receipt.
+    if total == 0 or any(p == 0 for p in prices):
+        return {"status": "unknown",
+                "detail": "some prices or the total are 0/unreadable - please verify against the photo",
+                "items_sum": round(sum(prices), 2), "total": total}
     s = round(sum(prices), 2)
     if abs(s - total) < 0.01:
         return {"status": "match", "detail": f"items add up to {s:g}",
