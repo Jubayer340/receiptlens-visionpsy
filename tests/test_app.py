@@ -49,3 +49,14 @@ def test_demo_blurry_marks_unclear_instead_of_guessing():
 def test_demo_unknown_photo_refused():
     data, err = demo_answer("/tmp/my_real_photo.jpg")
     assert data is None and "demo mode" in err
+
+
+def test_parse_repairs_stray_quote_after_number():
+    raw = '{"items": [{"name": "Sugar 1kg", "price": 115"}], "total": 960}'
+    data, note = parse_json_answer(raw.replace('115}', '115"}'))
+    assert data["items"][0]["price"] == 115 and "repaired" in note
+
+
+def test_math_zero_prices_never_match():
+    r = check_receipt_math({"items": [{"price": 0}, {"price": 0}], "total": 0})
+    assert r["status"] == "unknown"
